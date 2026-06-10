@@ -43,3 +43,21 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Environment / secrets
+.env
+.env.*
+*.pem
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+key.properties
+*.keystore
+*.jks
+
+# Claude Code
+.claude/
+.claude.json
+.mcp.json
+CLAUDE.local.md
