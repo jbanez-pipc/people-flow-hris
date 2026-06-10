@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'screens/clock_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/splash_screen.dart';
@@ -94,9 +95,15 @@ class _PeopleFlowAppState extends State<PeopleFlowApp> {
   }
 
   Widget _tabContent() {
-    if (_tab == 'home') return HomeScreen(onNavigate: _go);
-    final label = pfTabs.firstWhere((t) => t.id == _tab).label;
-    return _ComingSoon(title: label);
+    switch (_tab) {
+      case 'home':
+        return HomeScreen(onNavigate: _go);
+      case 'clock':
+        return ClockScreen(onNavigate: _go);
+      default:
+        final label = pfTabs.firstWhere((t) => t.id == _tab).label;
+        return _ComingSoon(title: label);
+    }
   }
 }
 
