@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../services/auth_otp_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_text.dart';
@@ -28,6 +29,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _verifying = false;
   int _timer = 0;
   Timer? _ticker;
+  String? _error;
 
   @override
   void dispose() {
@@ -42,9 +44,9 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _startTimer() {
+  void _startTimer([int seconds = 60]) {
     _ticker?.cancel();
-    setState(() => _timer = 60);
+    setState(() => _timer = seconds);
     _ticker = Timer.periodic(const Duration(seconds: 1), (t) {
       if (_timer <= 1) {
         t.cancel();
@@ -55,25 +57,50 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
+  String get _e164Phone => AuthOtpService.toE164PH(_phoneController.text);
+
   Future<void> _sendOtp() async {
-    setState(() => _sending = true);
-    await Future.delayed(const Duration(milliseconds: 1300));
-    if (!mounted) return;
     setState(() {
-      _sending = false;
-      _step = 'otp';
+      _sending = true;
+      _error = null;
     });
-    _startTimer();
-    Future.delayed(const Duration(milliseconds: 100), () {
-      if (mounted) _otpFocusNodes[0].requestFocus();
-    });
+    try {
+      final result = await AuthOtpService.instance.sendOtp(phone: _e164Phone);
+      if (!mounted) return;
+      setState(() {
+        _sending = false;
+        _step = 'otp';
+      });
+      _startTimer(result.resendAfter);
+      Future.delayed(const Duration(milliseconds: 100), () {
+        if (mounted) _otpFocusNodes[0].requestFocus();
+      });
+    } on OtpException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _sending = false;
+        _error = e.message;
+      });
+    }
   }
 
   Future<void> _verify() async {
-    setState(() => _verifying = true);
-    await Future.delayed(const Duration(milliseconds: 1400));
-    if (!mounted) return;
-    widget.onDone();
+    setState(() {
+      _verifying = true;
+      _error = null;
+    });
+    try {
+      final token = _otpControllers.map((c) => c.text).join();
+      await AuthOtpService.instance.verifyOtp(phone: _e164Phone, token: token);
+      if (!mounted) return;
+      widget.onDone();
+    } on OtpException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _verifying = false;
+        _error = e.message;
+      });
+    }
   }
 
   bool get _filled => _otpControllers.every((c) => c.text.isNotEmpty);
@@ -110,6 +137,21 @@ class _LoginScreenState extends State<LoginScreen> {
               child: _step == 'phone' ? _buildPhoneStep() : _buildOtpStep(),
             ),
           ),
+          if (_error != null) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              margin: const EdgeInsets.only(bottom: 14),
+              decoration: BoxDecoration(
+                color: AppColors.redSoft,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: Text(
+                _error!,
+                style: AppText.style(size: 13.5, weight: FontWeight.w600, color: AppColors.red, height: 1.4),
+              ),
+            ),
+          ],
           Text(
             "By continuing you agree to PeopleFlow's Terms and Privacy Policy.",
             textAlign: TextAlign.center,
@@ -266,7 +308,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 )
               : GestureDetector(
-                  onTap: _startTimer,
+                  onTap: _sendOtp,
                   child: Text('Resend code', style: AppText.style(size: 14, weight: FontWeight.w700, color: AppColors.orange)),
                 ),
         ),
