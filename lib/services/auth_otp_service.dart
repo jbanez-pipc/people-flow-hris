@@ -84,6 +84,43 @@ class AuthOtpService {
     }
   }
 
+  /// Sends a 6-digit OTP to [email] (fallback when SMS is unavailable).
+  Future<OtpSendResult> sendOtpByEmail({required String email}) async {
+    try {
+      final res = await Supabase.instance.client.functions.invoke(
+        'auth-otp/send',
+        body: {'email': email},
+      );
+      final data = res.data as Map<String, dynamic>;
+      return OtpSendResult(
+        expiresIn: data['expires_in'] as int? ?? 300,
+        resendAfter: data['resend_after'] as int? ?? 60,
+      );
+    } on FunctionException catch (e) {
+      throw _toOtpException(e);
+    }
+  }
+
+  /// Verifies [token] received by email, binds this device, and establishes a
+  /// Supabase session.
+  Future<AuthResponse> verifyOtpByEmail({
+    required String email,
+    required String token,
+  }) async {
+    try {
+      final deviceId = await _deviceId();
+      final res = await Supabase.instance.client.functions.invoke(
+        'auth-otp/verify',
+        body: {'email': email, 'token': token, 'device_id': deviceId},
+      );
+      final data = res.data as Map<String, dynamic>;
+      final refreshToken = data['refresh_token'] as String;
+      return Supabase.instance.client.auth.setSession(refreshToken);
+    } on FunctionException catch (e) {
+      throw _toOtpException(e);
+    }
+  }
+
   OtpException _toOtpException(FunctionException e) {
     final details = e.details;
     if (details is Map) {
